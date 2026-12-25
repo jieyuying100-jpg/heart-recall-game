@@ -159,7 +159,7 @@ export function createStage({root,marker,stick,stickPad,quality}){
     turn=a;goal.set(x,0,z)
     if(mode==='menu'){
       p.set(-.452,0,4.54);q.set(.452,0,4.47);turn=0;menuTime=0
-      boy.rotation.y=.03;girl.rotation.y=-.17
+      boy.rotation.y=-.075;girl.rotation.y=-.066
     }else if(mode==='walk'){
       if(!idx){
         p.set(-1.25,0,8);q.copy(goal)
@@ -296,7 +296,7 @@ export function createStage({root,marker,stick,stickPad,quality}){
     const fov=menu?43:portrait?54:42
     const range=height/(2*Math.tan(fov*PI/360))
     const eyeY=1.685
-    camera.position.set(mid.x+sin(angle)*range,eyeY-(menu?.1:.018)+sin(t*.7)*.016,mid.z+cos(angle)*range)
+    camera.position.set(mid.x+sin(angle)*range,eyeY+(menu?.11:.056)+sin(t*.7)*.016,mid.z+cos(angle)*range)
     camera.lookAt(mid.x,eyeY,mid.z)
     camera.fov=fov
     camera.setViewOffset(W,H,(.5-positionX)*W,(.5-aimY)*H,W,H)

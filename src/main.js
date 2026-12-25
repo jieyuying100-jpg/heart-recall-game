@@ -1,3 +1,4 @@
+import {skinsReady} from './face.js'
 import {createStage} from './stage.js'
 import {newRun,choose,confirm,valid,score,undo,scenes,endings,endingIndex} from './story.js'
 import {icon,addIcons} from './icons.js'
@@ -240,12 +241,12 @@ function wireUp(){
   setInterval(()=>{if(run?.stage==='walk'&&!panel.open)checkpoint()},2500)
 }
 addIcons()
-try{
+skinsReady.then(()=>{
   stage=createStage({root:$('game'),marker,stick:$('joystick'),stickPad:$('joystick').firstElementChild,quality})
   wireUp();mainMenu();updateMusic()
   requestAnimationFrame(()=>show('loading',false))
-}catch(error){
+}).catch(error=>{
   console.error(error)
   $('loading').innerHTML='<b>庭院没能打开</b><p>请在支持 WebGL 的浏览器中启用硬件加速。</p>'
   $('loading').append(button('重新载入',()=>location.reload()))
-}
+})

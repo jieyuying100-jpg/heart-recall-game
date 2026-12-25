@@ -127,7 +127,8 @@ function satchel(b) {
 
 function shirt(g,skin) {
   const b=new Atelier()
-  b.loft(skin,[[1.365,.106,.092],[1.443,.087,.083],[1.555,.086,.084],[1.63,.098,.097]])
+  b.loft(skin,[[1.365,.106,.092],[1.443,.087,.083],[1.49,.086,.084],[1.555,.086,.084],[1.63,.098,.097]],28,
+    ([x,y,z],a,t)=>[x,y,z,.8-.32*t-.13*Math.max(0,Math.cos(a))])
   // A continuous trouser yoke hides the thigh pivots. The shirt tucks under the belt.
   b.loft(navy,[[.792,.023,.038],[.831,.117,.089],[.86,.176,.116],[.9,.197,.131],
     [.94,.197,.138],[.98,.186,.125]],28,undefined,.75)
@@ -607,7 +608,7 @@ function gesture(arm,girl,neck,eye,t,stride,pace,run,m,talk,contact,handWeight,a
       reach(m.pose*present,[-.218-.011*flick,H+.029+.051*flick,.406+.124*flick],
         [-.91,-.15+.5*flick,.668],[-1,-.35,-.82],1.13,-1.13)
       if(m.smug>.001) {
-        const cheek=V(-.136-.015*echo,eye-neck.position.y-.161+.012*flick,.163)
+        const cheek=V(-.124-.013*echo,eye-neck.position.y-.128+.012*flick,.14)
           .applyQuaternion(neck.quaternion).add(neck.position)
         indexAt(m.smug*present,cheek,[.79-.11*flick,.5+.19*flick,-.23],-.7,[-1,-.71,.21])
       }
@@ -662,13 +663,13 @@ export function makeActor(girl=false) {
   const root=new THREE.Group()
   root.name=girl?'Queen':'Traveler'
   const eye=girl?1.64:1.72, hip=girl?.849:.89
-  const skin=girl?0xffb38d:0xffbc94
+  const skin=girl?0xd68f69:0xe2ad89
   const torso=joint(root,'Torso',0,hip,0)
   const rig=joint(torso,'Upper body',0,-hip,0)
   const neck=joint(rig,'Neck',0,eye-.223,0)
   const head=makeHead(girl)
   neck.add(head.root)
-  head.root.position.y=eye-neck.position.y
+  head.root.position.y=eye-neck.position.y+.029
   const {skirt,cape,skirtMesh,tie}=girl?courtDress(rig,skin):{tie:shirt(rig,skin)}
   const arms=pair.map(s=>makeArm(rig,girl,s,skin))
   const legs=pair.map(s=>makeLeg(root,girl,s))
@@ -722,7 +723,7 @@ export function makeActor(girl=false) {
         +.018*breath+.031*speech*sin(t*8.1)+.031*pace*sin(2*stride)
         +boast*(.08*abs(feint)-.112*snap-.081*echo)+delight*(.044*scheme+.037*chuckle),
       turn-.8*swagger+.054*sway+.096*m.collar-.045*m.pose+boast*(.079*feint-.079*echo),
-      -.76*tilt+.13*m.shy+.154*m.smug-.091*m.grin+.106*m.love+.029*sin(clock*2.1)
+        -.76*tilt+.13*m.shy+(girl?.154:-.071)*m.smug-.091*m.grin+.106*m.love+.029*sin(clock*2.1)
         +boast*(.076*feint+.058*snap-.05*echo)+.138*m.pose*present-.051*delight*scheme,'YXZ')
     if(girl) {
       cape.rotation.set(.011+.028*breath+.12*pace+.17*run-.74*lean,

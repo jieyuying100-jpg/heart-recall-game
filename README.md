@@ -13,7 +13,8 @@
 
 使用 Node.js 22.12 或更新版本。首次运行 `npm ci`，然后运行 `npm run dev`。用 `npm test` 验证评分、撤回和重复点击，用 `npm run build` 生成静态目录，再用 `npm run preview` 预览。公开代码自带四组回归样例和 243 条路线的遍历测试。开发目录中存在外部验收表时会额外逐条核对结果。
 
-- `src/actors.js` 和 `src/heads.js` 包含造型、服装、面部绘制与关节动画。
+- `src/actors.js`、`src/heads.js` 和 `src/hair.js` 控制造型、服装、发型与关节动画。
+- `src/face.js` 从 `src/rig/` 读取两套头部网格和游戏贴图，生成头骨并驱动眼睑、眉毛、脸颊和嘴唇。面部网格连接关系改编自 MediaPipe，许可见 `public/mediapipe-LICENSE.txt`。运行时无需摄像头或人脸检测服务。
 - `src/world.js` 和 `src/world-art.js` 包含庭院、花木、喷泉、水流与动态花瓣。
 - `src/stage.js` 控制第三人称摄像机、双人特写、触控、移动与碰撞。
 - `src/story.js` 定义五幕分支、数值与结局。界面和存档逻辑位于 `src/main.js`。

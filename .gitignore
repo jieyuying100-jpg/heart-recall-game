@@ -8,6 +8,10 @@ checks/
 *.zip
 *.jpg
 *.webp
+!src/rig/suitor.webp
+!src/rig/regent.webp
+!docs/assets/suitor-*.webp
+!docs/assets/regent-*.webp
 *.png
 *.jpeg
 *test.html
