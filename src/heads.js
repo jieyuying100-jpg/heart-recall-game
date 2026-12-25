@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {hair} from './hair.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Head-space dimensions below in millimetres. The eyes are on y = 0, facing +Z.
@@ -78,17 +79,23 @@ function section(y,k) {
   const s=(b[k]-p[k])*h/(b[0]-p[0]), f=(q[k]-a[k])*h/(q[0]-a[0])
   return a[k]*r*r*(1+2*t)+b[k]*t*t*(1+2*r)+r*t*(r*s-t*f)
 }
+// Separate jaw and cheek profiles. The letter carrier has a soft, wide chin,
+// the queen has round smiling cheeks that rise into her frames.
+function halfWidth(y,girl) {
+  const chin=bell((y+191)/49), cheek=bell((y+99)/65)
+  return section(y,1)*(girl ? 1+.025*cheek+.052*chin : 1+.048*cheek+.106*chin)
+}
 function surface(x,y,girl) {
-  const a=abs(x), reach=section(y,1)*(girl ? 1-.076*bell((y+141)/81) : 1)
+  const a=abs(x), reach=halfWidth(y,girl)
   const slope=sqrt(max(0,1-(x/reach)**2))
   const high=section(y,2), low=section(y,3)
   const base=(high+low)/2+(high-low)/2*pow(slope,.8)
-  const tip=(girl?24:29)*bell(a/25)*bell((y+46)/17)
-  const nose=15*bell(a/19)*bell((y+22)/49)+tip+9*bell((a-21)/13)*bell((y+53)/11)
-  const lips=(girl?8:11)*bell((y+103)/28)*bell(a/61)
+  const tip=(girl?26:28)*bell(a/(girl?33:28))*bell((y+(girl?51:54))/19)
+  const nose=(girl?13:16)*bell(a/21)*bell((y+24)/53)+tip+10*bell((a-(girl?31:24))/15)*bell((y+60)/13)
+  const lips=(girl?8:14)*bell((y+111)/30)*bell(a/66)
   const socket=bell((a-83)/48)
   const eyes=socket*(9*bell(y/29)-5*bell((y-32)/19)+5*bell((y-56)/18))
-  const cheeks=11*bell((a-114)/52)*bell((y+62)/42)
+  const cheeks=(girl?16:12)*bell((a-115)/59)*bell((y+74)/51)
   return base+slope*(nose+lips+eyes+cheeks)
 }
 
@@ -99,9 +106,9 @@ function face(parent,girl) {
   const map = new THREE.CanvasTexture(sheet)
   map.colorSpace=THREE.SRGBColorSpace
   const points=[], uv=[], index=[]
-  const rows=49, cols=64
+  const rows=61, cols=72
   for(let r=0;r<=rows;r++) {
-    const y=mix(-223,245,r/rows), radius=section(y,1)*(girl ? 1-.076*bell((y+141)/81) : 1)
+    const y=mix(-223,245,r/rows), radius=halfWidth(y,girl)
     const rear=section(y,3), front=section(y,2)
     for(let c=0;c<=cols;c++) {
       let a=c/cols*tau-PI
@@ -121,15 +128,17 @@ function face(parent,girl) {
   // Blend shape deltas are evaluated by the GPU. Keep the canines clear by
   // concentrating lip displacement along the centre line of the mouth.
   geo.morphTargetsRelative=true
-  const jaw=[], pout=[]
+  const jaw=[], pout=[], grin=[]
   for(const v of points) {
     const falloff=bell(v.x/83)*sat((v.z+50)/180)
     const low=falloff*sat((-v.y-80)/85)
     jaw.push(0,-11*low,-4*low)
     const lip=falloff*bell((v.y+103)/22)*bell(v.x/29)
-    pout.push(-.1*v.x*lip,0,15*lip)
+    pout.push(-.12*v.x*lip,0,22*lip)
+    const lift=bell((Math.abs(v.x)-116)/55)*bell((v.y+71)/41)*sat(v.z/120)
+    grin.push(Math.sign(v.x)*4.2*lift,8*lift,7*lift)
   }
-  geo.morphAttributes.position=[new THREE.Float32BufferAttribute(jaw,3),new THREE.Float32BufferAttribute(pout,3)]
+  geo.morphAttributes.position=[jaw,pout,grin].map(d=>new THREE.Float32BufferAttribute(d,3))
   const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,roughness:.93}))
   mesh.name='Portrait'
   mesh.castShadow=true
@@ -167,17 +176,18 @@ function face(parent,girl) {
   }
   function eye(s,p) {
     ctx.save()
-    ctx.translate(84*s,0)
+    ctx.translate((girl?86:81)*s,girl?0:1)
+    ctx.scale(girl?.96:.89,1)
     ctx.scale(s,1)
     const {blink,shock,smug,shy,laugh,happy,sad,cold,look,wink}=p
     const open=sat(1-blink-laugh*.94-(s===1?wink:0))
-    const tall=(girl ? 35 : 26)+(girl?10:21)*shock-10*smug-9*cold-5*shy+4*sad
+    const tall=(girl?29:22)+(girl?12:19)*shock-7*smug-8*cold-5*shy+4*sad-12*p.evil
     const h=3+open*tall
-    const arch= (girl? 8:4)+10*cold+5*smug-16*sad
-    const mid=-2-2*shock+5*shy
+    const arch=(girl?5:2)+9*cold+5*smug-16*sad+(s<0?6:1)*p.evil
+    const mid=-1-2*shock+4*shy-2*p.evil
     // Two curves form the moving eyelid mask.
-    const top=mid-h,bot=mid+h*.66-5*happy
-    const lid='M -51 7 C -32 '+top+' 15 '+(top-6)+' 51 '+(-arch)
+    const top=mid-h,bot=mid+h*.67-3*happy-p.evil*10
+    const lid='M -51 7 C -32 '+top+' 15 '+(top-4)+' 51 '+(-arch+7*p.evil)
     const shape=lid+' Q 17 '+bot+' -14 '+(bot*.88)+' Q -37 '+(bot*.81)+' -51 7 Z'
     tint(8,-10,68,42,'#b348584a')
     if(open>.14) {
@@ -185,18 +195,18 @@ function face(parent,girl) {
       ctx.clip(new Path2D(shape))
       ctx.fillStyle=grad(-22,15,['#b5a4b8','#fff1eb','#fffefa'])
       ctx.fillRect(-58,-46,118,95)
-      const r=(girl?26:22)-7*shock
-      ctx.translate(s*look-3,-3-4*shock+4*shy)
+      const r=(girl?23:20)-7*shock-3*p.evil
+      ctx.translate(s*look-3,-2-4*shock+4*shy-4*p.evil)
       ctx.scale(1,1.18)
       oval(0,0,r,r,'#261525')
       oval(0,0,r-3,r-3,grad(-16,24,girl ?
         ['#201733','#522638','#b74422','#ffa420'] : ['#170f29','#3b2235','#7d3627','#ffb34a']))
       oval(0,-2,r*.55,r*.68,'#1b1325')
-      oval(-s*8,-10,6,5.6,'#fffaf1')
+      oval(-s*7,-7,5.3,4.4,'#fffaf1')
       oval(s*10,6,2.8,2.8,'#fff7df')
       ctx.restore()
       stroke('M 12 '+(bot*.74-arch*.12)+' Q 31 '+(bot*.62-arch*.31)+' 51 '+(-arch),'#84413f',2.5)
-      const wing=girl?16:6
+      const wing=girl?11:4
       fill(lid+' L '+(51+wing)+' '+(-arch-10)+' Q 57 '+(-arch-8)+' 53 '+(-arch-7)+
         ' C 19 '+(top-18)+' -30 '+(top-8)+' -51 7 Z','#281624')
       if(girl) {
@@ -208,8 +218,16 @@ function face(parent,girl) {
       const k=8-28*max(laugh,wink)
       fill('M -47 6 Q 9 '+(k-17)+' 59 -4 Q 9 '+(k+3)+' -47 6','#2a1421')
     }
-    ctx.translate(0, (girl?-70:-59)-18*shock-(s===1 ? 19 : -6)*smug+7*cold+5*shy-6*happy)
-    ctx.rotate((girl?-.01:.04)-cold*.3+sad*.37+shy*.14-(s===1?.03:.23)*smug)
+    if(girl){
+      ctx.globalAlpha=.68*p.evil
+      stroke('M-39 12 Q 5 26 44 9','#aa5048',2.4)
+      stroke('M 51 9 q 10 -2 16 -9','#9c4c43',2.3)
+      ctx.globalAlpha=1
+    }
+    ctx.translate(0,(girl?-64:-56)-18*shock-(s===1?24:-7)*smug+7*cold+5*shy-6*happy+
+      (s===1?-12:7)*p.evil-(s===1?1:-.62)*p.flick*12)
+    ctx.rotate((girl?-.01:.04)-cold*.3+sad*.37+shy*.14-(s===1?.03:.24)*smug-.22*p.evil)
+    ctx.scale(1.03,girl?1.15:.72+.18*smug)
     fill(girl ? 'M-48 5 C -48 -2 -40 -5 -26 -6 Q 26 -18 53 9 Q 22 -6 -19 4 Q -45 11 -48 5' :
       'M-51 6 Q -51 -4 -37 -7 C 5 -17 30 -21 56 8 Q 20 -5 -5 4 L-40 14 Q-50 15 -51 6',
       girl?'#4a2631':'#291925')
@@ -218,10 +236,69 @@ function face(parent,girl) {
   function smile(p) {
     const {shock,smug,shy,laugh,happy,sad,cold,talk,pout}=p
     ctx.save()
-    ctx.translate(girl?0:smug*7,103+shock*6)
+    ctx.translate(girl?0:smug*7,111+shock*6)
+    if(girl && p.evil>.04) {
+      // A rising left corner, exposed teeth and small creases at the sides.
+      const e=p.evil, w=67+28*e, opening=19+24*e+talk*14
+      ctx.scale(w/90,1)
+      const left=-10-19*e,right=-13-4*e
+      const upper='M-90 '+left+' C-58 0 -14 -11 0 -9 C23 -10 45 -1 90 '+right
+      const mouth=upper+' C62 '+(opening*.92)+' 27 '+(opening*1.1)+' 0 '+opening+
+        ' C-40 '+opening+' -72 '+(opening*.66)+' -90 '+left+' Z'
+      tint(0,5,124,57,'#bd4e49a3')
+      stroke('M-100 -9 Q-100 -26 -80 -30 M84 -26 Q98 -22 99 -12','#af584a',3)
+      fill(mouth,'#50172b')
+      ctx.save()
+      ctx.clip(new Path2D(mouth))
+      oval(2,opening*1.08,60,opening*.48,'#ec7272')
+      const sheen=grad(-14,19,['#cc8556','#ffe6ac','#fff7d9'])
+      const widths=[-73,-63,-50,-36,-20,0,20,36,50,63,73]
+      for(let i=0;i<10;i++){
+        const x=widths[i],end=widths[i+1],mid=(x+end)/2,a=Math.abs(mid)/73
+        const y=16+4*e-a*a*13+talk*2+mid*.034+(i===2||i===7?1.8:0)
+        const top=-17-7*a
+        const base=2.6+3.2*a
+        const path='M'+x+' '+top+' L'+end+' '+top+' L'+(end-.25)+' '+(y-base)+
+          ' Q'+(end-1.3)+' '+(y+.8)+' '+mid+' '+y+' Q'+(x+.5)+' '+y+' '+(x+.4)+' '+(y-base)+' Z'
+        fill(path,sheen)
+        stroke(path,'#b2744875',1.05)
+      }
+      ctx.restore()
+      stroke(upper,'#6f2630',5)
+      stroke('M-37 '+(opening+3)+' Q 0 '+(opening+14)+' 36 '+(opening+4),'#d45e62',5)
+      stroke('M-11 '+(opening+8)+' l 21 0','#ffac95',2.6)
+      ctx.restore()
+      return
+    }
+    if(!girl&&smug>.06&&pout<.48){
+      const e=smug
+      // Lopsided grin held in just long enough to give the game away.
+      ctx.rotate(-.045*e)
+      const lip='M-58 0 C-22 5 -5 7 18 1 Q49 -5 66 '+(-24*e)
+      tint(0,3,67,27,'#b55856a0')
+      const shape=lip+' Q 47 '+(11+e*13)+' 12 '+(12+e*11)+' Q-22 22 -58 0 Z'
+      fill(shape,'#722737')
+      ctx.save()
+      ctx.clip(new Path2D(shape))
+      fill('M-37 -18 L64 -30 Q48 16 3 14 Q-24 12 -37 -18','#fff3d6')
+      ctx.restore()
+      stroke(lip,'#753238',5.2)
+      stroke('M57 '+(-23*e)+' q 11 -4 14 8','#96473e',3)
+      stroke('M-10 26 q18 5 31 0','#c6635c',4.5)
+      ctx.restore()
+      return
+    }
+    if(!girl&&pout<.48&&Math.max(shock,laugh,happy,sad,shy,cold,talk)<.1){
+      tint(-2,2,65,21,'#bf515887')
+      fill('M-53 1 Q-26 -9 -11 -10 Q-4 -10 1 -7 Q17 -13 50 -2 Q30 13 2 14 Q-26 15 -53 1',
+        grad(-12,14,['#ae5957','#c86860','#eb9887']))
+      stroke('M-53 1 Q-21 -2 -8 2 Q14 3 50 -2','#8b4743',3.6)
+      ctx.restore()
+      return
+    }
     ctx.rotate((girl?.02:-.06)-smug*.13)
     const purse=girl ? 0 : sat(.13+.71*smug+shock*.8-happy*.8)
-    if(pout>.5) {
+    if(pout>=.48) {
       const v=5+talk*11
       fill('M-21 -1 C -9 -22 -4 -22 0 -16 C 12 -23 15 -7 23 2 Q 2 29 -21 -1',
         grad(-20,17,['#b34348','#e87469','#f98679']))
@@ -263,6 +340,7 @@ function face(parent,girl) {
   return p=>{
     mesh.morphTargetInfluences[0]=sat(.7*p.talk+.53*p.happy+.4*p.shock)
     mesh.morphTargetInfluences[1]=p.pout
+    mesh.morphTargetInfluences[2]=sat(p.evil+.56*p.happy+.3*p.smug)
     const key=Object.values(p).map(n=>Math.round(n*12)).join(':')
     if(key===old)return
     old=key
@@ -272,18 +350,18 @@ function face(parent,girl) {
       ['#d38962','#ffc49d','#ffc099','#ffbb93','#e9936c'])
     ctx.fillRect(-256,-256,512,512)
     for(const s of [-1,1]) {
-      tint(122*s,53,77,45,'#fc546884')
-      ctx.globalAlpha=sat(.08+.84*p.shy+.51*p.happy)
+      tint(122*s,53,77,45,girl?'#fc546878':'#f55a695c')
+      ctx.globalAlpha=sat(.04+.70*p.shy+.40*p.happy)
       tint(102*s,50,107,61,'#fa1b57cc')
       ctx.globalAlpha=girl?.65:.42
       for(let i=0;i<3;i++) stroke('M '+(s*(107+i*14))+' 54 l 6 -10','#f83f5d',3.5)
       ctx.globalAlpha=1
       oval(s*142,40,6,3,'#ffe2bb')
       eye(s,p)
-      oval(s*18,59,5.4,2.3,'#ba5c52')
+      oval(s*(girl?25:20),64,6.8,2.7,'#a85445')
     }
-    tint(0,43,34,23,'#ed68508d')
-    oval(-4,41,7,3,'#ffdeb7')
+    tint(0,50,39,22,'#eb7f6778')
+    oval(-5,47,8,3,'#ffdeb7')
     if(!girl) {
       fill('M -148 58 L -113 103 L -133 86 Z','#b5504e')
       stroke('M -144 84 L -129 77 M -136 93 L -119 86','#b35249',2.8)
@@ -293,97 +371,6 @@ function face(parent,girl) {
   }
 }
 
-
-// Sweep elliptical cross sections along the comb line. Fade colour at the roots
-// and paint two soft highlights along the bend instead of using plastic shine.
-function lock(sculpt,points,width,depth,plum=0,idx=0) {
-  const path=new THREE.CatmullRomCurve3(points.map(p=>V(...p)))
-  const n=10,m=12
-  const frames=[]
-  let prior
-  for(let j=0;j<=m;j++) {
-    const t=j/m
-    const pt=path.getPoint(t), tangent=path.getTangent(t)
-    let up=pt.clone().sub(V(0,6,-24)).normalize()
-    let side=tangent.clone().cross(up).normalize()
-    if(prior&&side.dot(prior)<0)side.negate()
-    up=side.clone().cross(tangent).normalize()
-    prior=side.clone()
-    const r=pow(max(.001,sin(PI*pow(t,.79))),.67)
-    frames.push([pt,side.multiplyScalar(r*width),up.multiplyScalar(r*depth)])
-  }
-  const base=rgb(plum?0x291a2b:0x171421)
-  const light=rgb(plum?0x74425a:0x484867)
-  sculpt.grid(n,m,(u,v)=>{
-    const [pt,s,b]=frames[Math.round(v*m)]
-    return pt.clone().addScaledVector(s,sin(u*tau)).addScaledVector(b,cos(u*tau))
-  },(u,v)=>{
-    const l=max(0,cos(u*tau))
-    const shimmer=bell((v-.45-.035*cos(idx*4)-.05*sin(u*tau))/.095)
-    return base.clone().lerp(light,.055*(idx%3)+.1*l+.32*l*shimmer)
-      .multiplyScalar(.55+.48*l+.23*sin(PI*v))
-  })
-}
-function hair(girl,parent) {
-  const mass=new Sculpt()
-  const deep=girl?0x271624:0x181522
-  const gloss=girl?0x502b3c:0x2c2b40
-  const hairline=a=>{
-    const front=max(0,cos(a))
-    return (girl?-112:-45)+(girl?254:186)*pow(front,1.35)-pow(max(0,-cos(a)),.48)*(girl?106:145)
-  }
-  mass.grid(54,14,(u,v)=>{
-    const a=u*tau
-    const y=hairline(a), b=mix(Math.acos((y-18)/243),0,v)
-    const x=sin(b)*215, z=sin(b)*218
-    const side=girl?sat((-cos(a)+.33)*2)*sat(-cos(b)*1.29):0
-    return V(sin(a)*(x+33*side),18+243*cos(b),-12+cos(a)*(z+46*side))
-  },(u,v)=>rgb(deep).lerp(rgb(gloss),(.5+.5*cos(u*tau*17))*bell((v-.55)/.25)))
-  // Back of hair and the locks in front of each ear.
-  for(let i=0;i<12;i++) {
-    const a=1.23+i*(tau-2.46)/11
-    const at=(r,y,da=0)=>[sin(a+da)*r,y,-13+cos(a+da)*r]
-    const offset=cos(i*3.5)*9, nape=pow(sat(-cos(a)*1.18),.6)
-    const path=girl ?
-      [at(58,251,.2),at(182,166,.06),at(222,28),at(218,-123+offset,-.05),at(146,-196-37*nape+offset,-.088)] :
-      [at(44,254,.61),at(178,165,.19),at(220,45,.04),at(194,-59-56*nape+offset,-.04),at(127-4*nape,-77-124*nape+offset,-.12)]
-    lock(mass,path,girl?55:50,girl?16:14,girl,i)
-  }
-  for(const s of [-1,1]) {
-    if(girl) {
-      lock(mass,[[s*71,206,110],[s*182,131,92],[s*198,17,90],[s*189,-105,85],[s*129,-194,105]],40,20,1,3)
-      lock(mass,[[s*122,164,117],[s*187,79,93],[s*176,-45,116],[s*188,-137,92]],25,14,1,4)
-    } else {
-      lock(mass,[[s*86,195,130],[s*179,130,104],[s*195,39,83],[s*201,-18,62]],42,16,0,4)
-      lock(mass,[[s*90,192,115],[s*186,124,96],[s*202,60,69],[s*201,10,51]],32,20,0,1)
-    }
-  }
-  const front=girl ? [
-    [[[-58,199,86],[-21,199,155],[84,150,182],[162,101,125],[203,4,68]],60,31],
-    [[[-49,176,131],[-1,160,185],[96,117,169],[146,56,147]],38,20],
-    [[[-36,162,150],[1,134,195],[53,113,187],[79,86,176]],19,11],
-    [[[-49,219,69],[-105,188,133],[-153,120,138],[-193,31,98]],50,26],
-    [[[-35,221,102],[-65,173,165],[-141,115,156],[-163,54,129]],38,25],
-    [[[-40,179,139],[-77,139,183],[-115,111,167],[-152,76,144]],23,13],
-    [[[-9,171,167],[-43,143,179],[-59,105,189],[-98,83,176]],16,12]
-  ] : [
-    [[[-94,170,111],[-62,255,102],[58,251,74],[151,190,36],[220,203,-20]],61,34],
-    [[[-74,183,126],[-14,222,161],[115,198,123],[199,152,51],[235,130,-36]],55,31],
-    [[[-83,161,146],[-24,177,193],[92,164,183],[181,98,111],[211,30,62]],44,28],
-    [[[-82,146,163],[-35,140,203],[45,130,199],[109,144,184],[178,127,138]],30,19],
-    [[[-83,137,158],[-59,117,181],[-37,103,203],[10,112,201]],15,9],
-    [[[-65,219,37],[-124,210,74],[-201,151,47],[-217,46,8]],53,36],
-    [[[-74,182,103],[-136,167,136],[-178,106,113],[-206,77,90]],51,27],
-    [[[-70,163,144],[-126,143,165],[-154,94,143],[-170,53,119]],26,15],
-    [[[-75,171,139],[-117,139,167],[-137,104,146],[-143,75,141]],18,14],
-    [[[0,242,12],[75,269,-33],[163,233,-38],[198,219,-103]],30,25]
-  ]
-  for(const [i,[nodes,w,h]] of front.entries())lock(mass,nodes,w,h,girl,i)
-  const mesh=mass.build(parent,'Comb lines',new THREE.MeshStandardMaterial({
-    vertexColors:true,roughness:.76,metalness:.04,side:THREE.DoubleSide
-  }))
-  return mesh
-}
 
 const gold=0xffbd45, apricot=0xe2802b, cream=0xffed98, brass=0x944022
 function ears(girl,parent) {
@@ -400,10 +387,10 @@ function ears(girl,parent) {
     // closed swept shell rather than a cone attached to the cheek.
     const earPoint=(u,v)=>{
       const a=tau*u
-      const x=175+267*v
-      const radius=69*pow(max(.0001,1-v),.8)*(.79+.44*sin(v*PI))
-      const y=-51+129*v+16*sin(2*PI*(v-.46))
-      const z=1-55*v+27*cos(a)*pow(1-v,.55)
+      const x=171+281*v
+      const radius=78*pow(max(.0001,1-v),.8)*(.84+.44*sin(v*PI))
+      const y=-42+103*v+14*sin(2*PI*(v-.46))
+      const z=4-44*v+29*cos(a)*pow(1-v,.55)
       const fold=34*pow(max(0,1-v),.8)*bell((abs(sin(a))-.74)/.21)*max(0,cos(a))
       return V(s*x,y+radius*sin(a),z+fold)
     }
@@ -420,7 +407,7 @@ function ears(girl,parent) {
     for(let i=0;i<2;i++) {
       const hoop=new Sculpt()
       const anchor=earPoint(.88,i===0?.283:.45)
-      const r=i===0?24:14
+      const r=i===0?26:19
       hoop.ball(0,0,0,8,8,7,cream)
       hoop.ball(0,0,5,5,5,5,i?0xffc948:0xa40532)
       hoop.add(new THREE.TorusGeometry(r,i===0?5.5:4.5,7,18)
@@ -442,31 +429,50 @@ function regalia(parent) {
   // Rolled horn-rimmed frames arc gently away from the nose.
   for(const s of [-1,1]) {
     const framePt=(x,y)=>[s*x,y,226-.00135*x*x]
-    const loop=[[27,37],[97,43],[166,41],[176,26],[171,-29],[155,-43],
-      [82,-46],[31,-40],[19,-22],[17,20]].map(a=>framePt(...a))
-    glasses.path(loop,6.7,(x,y)=>rgb(0x492032).lerp(rgb(0x28182c),sat(.5+.02*y)),48,8,true)
-    glasses.path([[20,35],[46,41],[132,42],[184,38]].map(a=>framePt(...a)),5,0x382133,24)
+    const loop=[[26,36],[97,42],[166,40],[180,26],[174,-31],[159,-49],
+      [87,-52],[40,-45],[23,-25],[17,18]].map(a=>framePt(...a))
+    glasses.path(loop,4.45,(x,y)=>rgb(0x885138).lerp(rgb(0x321e20),sat(.66+.014*y)),52,8,true)
+    // Warm bronzed inner rim and a narrow catchlight on the clear lens.
+    glasses.path([[30,32],[83,37],[153,36],[170,32]].map(a=>framePt(...a)),1.35,0xd69965,18,6)
+    const glimmer=(x,y)=>{const a=framePt(x,y);a[2]+=1;return a}
+    glasses.path([glimmer(131,29),glimmer(151,25),glimmer(158,17)],1.45,0xffe3c8,8)
+    glasses.path([glimmer(154,32),glimmer(161,29),glimmer(165,25)],1,0xfffcf3,6)
+    glasses.path([[20,35],[46,41],[132,42],[184,38]].map(a=>framePt(...a)),4,0x452328,24)
     glasses.path([[s*178,29,183],[s*200,29,119],[s*215,24,42],[s*239,-3,-5]],6,0x3a1d30,15)
-    glasses.ball(s*176,28,191,7,7,6,cream)
+    glasses.ball(s*179,28,188,6,6,6,cream)
     glasses.path([[s*183,32,165],[s*188,32,155],[s*192,31,142]],6.6,gold,5)
-    glasses.path([[31,-41],[82,-46],[139,-45],[157,-42]].map(([x,y])=>{
+    glasses.path([[40,-45],[82,-52],[139,-52],[157,-49]].map(([x,y])=>{
       const a=framePt(x,y)
-      a[2]+=6
+      a[2]+=3.9
       return a
-    }),1.7,gold,16,5)
+    }),1.3,0xf2b76b,16,5)
     // Small lower canines point up from the corners of her smile.
-    pieces.grid(13,8,(u,t)=>{
-      const r=12*pow(.001+1-t,.73), x=s*(67+6*t)
-      const y=-126+35*t
-      return V(x+r*sin(tau*u),y,surface(x,y,true)+.8+r*cos(tau*u)+12*t)
-    },(u,t)=>rgb(0xffac50).lerp(rgb(0xffffe6),sat(t*2+.3)))
-    pieces.ball(s*67,-126,surface(67,-126,true)+.7,12,6,11,0xffc060)
+    pieces.grid(18,12,(u,t)=>{
+      const r=15*pow(.001+1-t,.74), x=s*(87+6*t-5*t*t)
+      const y=-142+47*t
+      return V(x+r*sin(tau*u),y,surface(x,y,true)+3+r*cos(tau*u)+23*t-6*t*t)
+    },(u,t)=>rgb(0xee9937).lerp(rgb(0xffffde),sat(t*1.6+.25)))
+    pieces.ball(s*87,-142,surface(87,-142,true)+3,15,6,13,0xffc66d)
   }
-  glasses.path([[-20,20,225],[0,24,231],[20,20,225]],5.5,0x3c2130)
+  glasses.path([[-20,19,225],[0,21,232],[20,19,225]],5,0x583026)
   pieces.build(parent,'Ivory')
   const frames=glasses.build(parent,'Spectacles')
   frames.castShadow=false
-  return frames
+  // Brief glint on the metal hinge as she reveals her plan.
+  const star=new THREE.Shape()
+  for(let i=0;i<=8;i++){
+    const angle=i*PI/4,r=i%2?.21:1
+    const x=sin(angle)*r,y=cos(angle)*r*1.28
+    if(!i)star.moveTo(x,y)
+    else star.lineTo(x,y)
+  }
+  const pin=new THREE.Mesh(new THREE.ShapeGeometry(star),new THREE.MeshBasicMaterial({
+    color:0xfffbd7,side:THREE.DoubleSide,depthWrite:false,transparent:true
+  }))
+  pin.name='Glint'
+  pin.position.set(158,35,206)
+  frames.add(pin)
+  return {frames,pin}
 }
 
 // Freestanding coronet. Its pivot stays at the bottom rim, so the entire
@@ -475,7 +481,7 @@ function coronet(parent) {
   const crown=new THREE.Group()
   crown.name='Coronet'
   crown.position.set(0,.196,.009)
-  crown.rotation.set(-.035,.04,-.089)
+  crown.rotation.set(-.048,.06,.137)
   crown.scale.setScalar(.001)
   parent.add(crown)
   const metal=new Sculpt(), jewels=new Sculpt()
@@ -545,7 +551,7 @@ export function makeHead(girl=false) {
   const model=new THREE.Group()
   model.scale.setScalar(.001)
   root.add(model)
-  const paint=face(model,girl), coiffure=hair(girl,model)
+  const paint=face(model,girl), coiffure=hair(girl,model,Sculpt)
   const {outer,rings}=ears(girl,model)
   const pigment=outer.geometry.attributes.color
   const warm=rgb(0xff5448)
@@ -554,7 +560,7 @@ export function makeHead(girl=false) {
   const spectacles=girl ? regalia(model) : null
   const crown=girl ? coronet(root) : null
   let last=-1
-  const p={blink:0,shock:0,smug:0,shy:0,laugh:0,happy:0,sad:0,cold:0,look:0,wink:0,talk:0,pout:0}
+  const p={blink:0,shock:0,smug:0,shy:0,laugh:0,happy:0,sad:0,cold:0,look:0,wink:0,talk:0,pout:0,evil:0,flick:0}
   function update(t,mood='idle',talk=false,strength=1,motion={}) {
     const dt=last<0?1:sat(t-last)
     last=t
@@ -563,18 +569,23 @@ export function makeHead(girl=false) {
     const coef=1-exp(-dt*13)
     const match=(...states)=>states.includes(mood)?sat(strength):0
     const set=(key,target)=>{p[key]=mix(p[key],target,coef)}
+    const age=motion.elapsed??phase
     const laugh=match('laugh')
+    const tease=girl?0:match('smug','pose')
+    const bump=(when,duration)=>bell((age-when)/duration)
+    set('flick',(bump(.16,.075)-bump(.36,.07)+.65*bump(1.16,.095))*tease)
+    set('evil',girl?match('grin')*(.32+.68*sat((age-.17)/.36)):0)
     set('shock',match('shock'))
     set('shy',match('shy','love'))
-    set('smug',max(match('smug','pose','collar'),girl?0:.58*match('idle')))
+    set('smug',max(match('smug','pose','collar'),girl?0:.045*match('idle')))
     set('sad',match('sad','bow'))
     set('laugh',laugh)
     set('cold',match('cold','glasses'))
     set('happy',max(.65*match('grin','love','laugh','wave'),.24*match('pose')))
-    set('wink',match('pose','wave')*sat(.12+2*sin(phase*4)))
-    set('pout',girl ? 0 : match('pose','collar'))
+    set('wink',max(match('wave')*sat(.12+2*sin(phase*4)),tease*sat((age-.47)*19)*sat((.95-age)*23)))
+    set('pout',girl?0:max(match('collar'),match('pose')*sat((age-.4)*9)*sat((1.22-age)*12)))
     p.blink=sat((.092-abs(phase%3.95-2.17))/.068)
-    p.look=Math.round((girl?-6:9)*(.58+.42*Math.tanh(sin(phase*1.67)*7))+7*p.smug-7*p.shy)
+    p.look=Math.round((girl?-6:8)*(.58+.42*Math.tanh(sin(phase*1.67)*7))+11*p.smug-7*p.shy-8*p.evil)
     const beat=Math.floor(phase*24)/24
     p.talk=talk?Math.round((.55+.26*sin(24*beat)+.19*sin(38*beat))*8)/8:0
     paint(p)
@@ -594,13 +605,22 @@ export function makeHead(girl=false) {
         }
         pigment.needsUpdate=true
       }
-      outer.scale.y=1+.038*sin(phase*4)+.2*p.shock-.08*p.shy
+      const twitch=(bump(.63,.085)+.7*bump(.88,.09))*p.evil
+      outer.scale.y=1+.038*sin(phase*4)+.2*p.shock-.08*p.shy+.2*twitch
       rings.forEach((ring,i)=>{
         ring.position.y=ring.userData.anchorY*outer.scale.y
         ring.rotation.x=.09*sin(phase*4+i)+.34*swing
         ring.rotation.z=.05*sin(phase*3+i)+.11*swing
       })
-      spectacles.position.y=match('glasses')*(8+6*sin(5*phase))
+      const {frames,pin}=spectacles
+      frames.position.y=match('glasses')*(8+6*sin(5*phase))
+      const flash=p.evil*bump(.69,.14)+match('glasses')*bump(.5,.12)
+      pin.visible=flash>.025
+      if(pin.visible) {
+        pin.scale.setScalar(32*flash)
+        pin.rotation.z=(age-.69)*3+.2
+        pin.material.opacity=sat(2*flash)
+      }
     }
   }
   update(0)

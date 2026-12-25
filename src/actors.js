@@ -159,14 +159,14 @@ function shirt(g,skin) {
     const strap=[[.182,.958,-.136],[.205,1.008,-.036],[.207,1.065,.05],
       [.175,1.118,.106],[.147,1.2,.145],[.15,1.301,.143],[.163,1.38,.107],
       [.165,1.425,.043],[.16,1.429,-.022],[.16,1.401,-.087],[.16,1.329,-.194]]
-    const outer=strap.map(([x,y,z],i)=>[(x-.033)*s,y,z-.014,(x+.033)*s,y,z-.014])
-    const top=strap.map(([x,y,z])=>[(x-.033)*s,y,z,(x+.033)*s,y,z])
+    const outer=strap.map(([x,y,z],i)=>[(x-.04)*s,y,z-.014,(x+.04)*s,y,z-.014])
+    const top=strap.map(([x,y,z])=>[(x-.04)*s,y,z,(x+.04)*s,y,z])
     b.band(ink,outer)
     b.band(ink,top,.009)
     for (const k of pair) b.line(k===s?piping:navy,.004,
-      ...strap.map(([x,y,z])=>[x*s+k*.028,y,z+.003]))
-    b.box(0x9292a5,[.152*s,1.191,.154],[.076,.045,.014],.005,[.22,s*.16,s*.14])
-    b.box(ink,[.152*s,1.191,.161],[.056,.025,.012],.003,[.22,s*.16,s*.14])
+      ...strap.map(([x,y,z])=>[x*s+k*.035,y,z+.003]))
+    b.box(0x9292a5,[.152*s,1.191,.154],[.089,.045,.014],.005,[.22,s*.16,s*.14])
+    b.box(ink,[.152*s,1.191,.161],[.069,.025,.012],.003,[.22,s*.16,s*.14])
     b.box(rose,[.151*s,1.16,.149],[.042,.01,.009],.003,[.22,s*.16,s*.14])
     // Folded collar, napkin-point lapels and neckerchief.
     b.band(cool,[[s*.105,1.319,.153,s*.11,1.319,.154],[s*.03,1.375,.151,s*.142,1.397,.132],[s*.063,1.475,.07,s*.125,1.431,.066]])
@@ -180,10 +180,10 @@ function shirt(g,skin) {
   b.finish(g,'Oxford shirt and leather satchel')
   const tie=joint(g,'Neckerchief',0,1.345,.174)
   const silk=new Atelier()
-  silk.band(red,[[.035,-.342,0,.036,-.342,0],[.006,-.262,.009,.074,-.273,.008],
+  silk.band(red,[[.071,-.361,0,.072,-.361,0],[.012,-.262,.009,.089,-.273,.008],
     [-.02,-.18,.011,.067,-.179,.01],[-.031,-.099,.013,.042,-.096,.01],
     [-.023,-.021,.012,.027,-.021,.009],[-.022,.01,.008,.023,.01,.008]],.015)
-  silk.line(rose,.003,[.006,-.004,.031],[.014,-.102,.027],[.039,-.196,.023],[.036,-.277,.016])
+  silk.line(rose,.003,[.006,-.004,.031],[.014,-.102,.027],[.045,-.196,.023],[.057,-.277,.016])
   silk.band(velvet,[[-.07,-.227,-.006,-.069,-.226,-.007],[-.082,-.139,-.004,-.034,-.149,-.007],
     [-.065,-.071,.001,-.006,-.071,.002],[-.029,.012,.002,.021,.005,.002]],.008)
   silk.finish(tie,'Twin silk tails')
@@ -461,6 +461,7 @@ function makeArm(g,girl,s,skin) {
   wrist.finish(lower)
   palm.loft(skin,[[-.092,.016,.037],[-.077,.023,.046],[-.049,.029,.048],
      [-.029,.03,.043],[-.006,.032,.039],[.016,.033,.038],[.019,.019,.026]],14)
+  const thumbStart=palm.p.length/3
   palm.ball(skin,[-s*.017,-.054,.044],[.017,.038,.017],[-.51,0,-s*.39])
   palm.ball(skin,[-s*.034,-.078,.057],[.014,.024,.014],[-.18,0,-s*.62])
   for(let j=0;j<4;j++) {
@@ -469,10 +470,26 @@ function makeArm(g,girl,s,skin) {
     paint.loft(skin,[[-l,.002,.002,z-.001,-s*.016],[-l+.006,d*.79,d*.79,z,-s*.015],
       [-l*.56,d*.92,d*.92,z,-s*.006],[-.011,d,d,z-.001,0],[.01,d,d,z-.002,0]],9)
   }
-  palm.finish(hand)
+  const palmMesh=palm.finish(hand)
+  // A raised thumb gives the pointing gesture a clear finger-gun silhouette.
+  // Bake a joint rotation around the thumb base into one local morph target.
+  if(!girl && s===-1) {
+    const geo=palmMesh.geometry, base=geo.attributes.position
+    const raised=new THREE.Float32BufferAttribute(new Float32Array(base.array.length),3)
+    const pivot=V(.009,-.027,.033)
+    for(let j=thumbStart;j<base.count;j++) {
+      const p=V().fromBufferAttribute(base,j)
+      const delta=p.clone().sub(pivot).applyAxisAngle(V(1,0,0),-1.07)
+        .applyAxisAngle(V(0,1,0),-.215).add(pivot).sub(p)
+      raised.setXYZ(j,delta.x,delta.y,delta.z)
+    }
+    geo.morphTargetsRelative=true
+    geo.morphAttributes.position=[raised]
+    palmMesh.updateMorphTargets()
+  }
   digits.finish(fingers)
   digit.finish(pointer)
-  return {s,shoulder,upper,lower,hand,fingers,pointer,a,b}
+  return {s,shoulder,upper,lower,hand,fingers,pointer,palmMesh,a,b}
 }
 
 // Two-link IK, with a pole vector to select which way the elbow or knee bends.
@@ -512,9 +529,36 @@ function step(leg,stride,pace,run,girl,shift,hipHeight,turnout,stanceTime,distan
   foot.rotation.set(toe,s*mix(.095+turnout*.25,.042,pace),0)
 }
 
-function gesture(arm,girl,neck,eye,t,stride,pace,run,m,talk,contact,handWeight) {
+function smooth(t,a,b) {
+  const u=clamp((t-a)/(b-a))
+  return u*u*(3-2*u)
+}
+
+// Expressive cues use a clock local to the mood. Starting a pose from a
+// conversation and pressing the pose button play the same two-beat windup.
+function accents(elapsed,girl,m) {
+  const beat=(peak,up,down)=>elapsed<peak ? smooth(elapsed,peak-up,peak) :
+    1-smooth(elapsed,peak,peak+down)
+  const feint=beat(.18,.16,.15)-beat(.39,.13,.17)
+  const present=smooth(elapsed,.38,.61)
+  const snap=beat(.62,.15,.32)
+  const echo=beat(1.22,.13,.26)
+  const chuckle=beat(.65,.13,.16)+.84*beat(.86,.105,.19)
+  const scheme=smooth(elapsed,.13,.46)
+  const pulse=sin(12*elapsed)*(.66+.34*cos(4*elapsed))
+  const boast=girl ? 0 : m.pose+m.smug
+  const delight=girl ? m.grin : 0
+  return {feint,present,snap,echo,chuckle,scheme,pulse,boast,delight}
+}
+
+function gesture(arm,girl,neck,eye,t,stride,pace,run,m,talk,contact,handWeight,accent) {
   const {s,shoulder,upper,lower,hand,fingers,pointer,a,b}=arm
-  const H=shoulder.y, lead=s<0
+  const {feint,present,snap,echo,chuckle,scheme,pulse,boast,delight}=accent
+  const lead=s<0
+  shoulder.y=(girl?1.267:1.352)+boast*(.036*s*feint+.017*snap+.011*echo)
+    +delight*(.016*scheme+.016*chuckle-.004*s*pulse)
+  shoulder.z=boast*s*(.027*feint-.015*present)-delight*.018*scheme
+  const H=shoulder.y
   const walk=pace*s*cos(stride-.17)
   const wave=sin(9*t), idle=sin(2.3*t+s)
   const swing=.46*walk+.018*idle+.032
@@ -541,9 +585,33 @@ function gesture(arm,girl,neck,eye,t,stride,pace,run,m,talk,contact,handWeight) 
   function hip(w) {
     reach(w,[.229*s,H-.342,.082],[-.55*s,-.73,.18],[s,.05,-.91],.25,-.19*s)
   }
+  // Solve the wrist from the index pad. This keeps the steeple together even
+  // when the queen rocks her shoulders, without putting her hands over her lips.
+  function indexAt(weight,tip,axis,roll,pole) {
+    const dir=from(axis).normalize()
+    const q=new THREE.Quaternion().setFromUnitVectors(down,dir)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(V(0,1,0),roll))
+    const pad=V(-s*.018,-.153,.033).applyQuaternion(q)
+    reach(weight,tip.sub(pad).toArray(),dir.toArray(),pole,.34,roll)
+  }
   if(lead) {
-    hip(m.smug*.99 + (girl?m.glasses*.72:0))
-    reach(m.pose,[s*.462,H+.019,.456],[-.9,-.23,.72],[s,-.42,-.68],1.16,.74*s)
+    if(girl) {
+      hip(m.smug*.99+m.glasses*.72)
+      reach(m.pose,[s*.462,H+.019,.456],[-.9,-.23,.72],[s,-.42,-.68],1.16,.74*s)
+    } else if(boast>.001) {
+      // Sweep the wrist out in a half-circle, cock the elbow, then either
+      // point towards the viewer or frame his cheek with the extended finger.
+      reach(boast,[-.352-.076*feint,1.192+.145*feint,.297],
+        [-.58,.44+.38*feint,.52],[-1,-.72,-.41],.16,-.92)
+      const flick=snap+.68*echo
+      reach(m.pose*present,[-.218-.011*flick,H+.029+.051*flick,.406+.124*flick],
+        [-.91,-.15+.5*flick,.668],[-1,-.35,-.82],1.13,-1.13)
+      if(m.smug>.001) {
+        const cheek=V(-.136-.015*echo,eye-neck.position.y-.161+.012*flick,.163)
+          .applyQuaternion(neck.quaternion).add(neck.position)
+        indexAt(m.smug*present,cheek,[.79-.11*flick,.5+.19*flick,-.23],-.7,[-1,-.71,.21])
+      }
+    }
     reach(m.wave,[s*(.41+.052*wave),H+.209,.246],[s*(.23+.47*wave),.98,-.08],[s,-1,-.32],.05,s*1.45)
     reach(m.love,[s*.142,H-.148,.221],[.86,.42,-.21],[-1,-1,.04])
     reach(m.bow,[s*.096,H-.197,.313],[.98,.17,-.19])
@@ -556,8 +624,8 @@ function gesture(arm,girl,neck,eye,t,stride,pace,run,m,talk,contact,handWeight) 
       reach(m.laugh,[s*.138,1.044,.209],[.97,-.06,-.16])
     }
   } else {
-    hip(m.pose+.79*m.wave+.32*m.collar)
-    reach(m.smug,[s*.283,H-.232,.315],[-.22*s,.71,.64],[1,-1,-.2],.18,-1)
+    hip(clamp(m.pose+.79*m.wave+.32*m.collar+(girl?0:m.smug)))
+    if(girl) reach(m.smug,[s*.283,H-.232,.315],[-.22*s,.71,.64],[1,-1,-.2],.18,-1)
     reach(m.love,[s*.114,H-.221,.243],[-.82,.48,-.24])
     if(girl) {
       nearFace(m.glasses,.01,.006+.011*sin(t*5),.259,[-.44,.83,-.247],.53)
@@ -566,11 +634,16 @@ function gesture(arm,girl,neck,eye,t,stride,pace,run,m,talk,contact,handWeight) 
       hip(.6*m.shy+.75*m.laugh)
     }
   }
-  reach(m.shock,[s*.452,H+.014,.332],[s*.28,.9,.28],[s,-1,-.25],.04,1.34*s)
+  reach(m.shock,[s*.355,H+.014,.248],[s*.17,.9,.23],[s,-1,-.25],.04,1.34*s)
   reach(m.cold,[s*(-.045),H-.214+.051*s,.248],[s*(-.94),.14,-.32],[s,-1,.26],.16,-.45*s)
   reach(m.sad,[s*.193,H-.523,.146],[-s*.32,-.94,-.04],[s,-.3,-1],.28)
   const explain=clamp(m.grin+talk*.29*(1-clamp(m.glasses+m.shy+m.love+m.cold+m.shock+m.laugh+m.pose+m.smug+m.collar)))*(1-pace)
   if(!lead) reach(explain,[s*.362,H-.245+.04*wave,.364],[s*.51,.28,.74],[s,-1,-.39],.15,-1.2)
+  if(delight>.001) {
+    const rub=.004*pulse
+    const tip=V(s*(.005+.022*(1-scheme)),1.258+.068*scheme+.012*chuckle+s*rub,.321+rub)
+    indexAt(delight,tip,[-.58*s,.804+.036*pulse,.16],-s*3.08,[s*.86,-1,-.11])
+  }
   if(contact && girl===lead) {
     reach(handWeight,contact.toArray(),[s*.75,-.62,.015],[s*.24,-.3,-1],.90,1.52)
   }
@@ -578,9 +651,11 @@ function gesture(arm,girl,neck,eye,t,stride,pace,run,m,talk,contact,handWeight) 
   hand.position.copy(target)
   hand.quaternion.setFromUnitVectors(down,aim.normalize())
   hand.rotateY(twist)
-  const point=(girl&&!lead?m.glasses:0)+(lead?m.pose:0)
-  fingers.rotation.z=-s*mix(curl,2.19,point)
-  pointer.rotation.z=-s*mix(curl,.03,point)
+  const point=clamp((girl&&!lead ? m.glasses : 0)+(lead ? (girl ? m.pose : boast*present) : 0))
+  const grip=mix(mix(curl,2.19,point),.22+.13*pulse,delight)
+  if(!girl && lead)arm.palmMesh.morphTargetInfluences[0]=m.pose*present
+  fingers.rotation.z=-s*grip
+  pointer.rotation.z=-s*mix(curl,.03,clamp(point+delight))
 }
 
 export function makeActor(girl=false) {
@@ -599,7 +674,11 @@ export function makeActor(girl=false) {
   const legs=pair.map(s=>makeLeg(root,girl,s))
   const m={smug:0,laugh:0,shy:0,shock:0,cold:0,grin:0,sad:0,love:0,glasses:0,collar:0,pose:0,bow:0,wave:0}
   let stride=0, pace=0, run=0, turn=0, speech=0, velocity=0
+  let lastMood='',elapsed=0,previousCue=null,outgoing=null
   function update(t,dt,{speed=0,mood='idle',talk=false,strength=1,look=0,handTarget=null,handWeight=1}={}) {
+    if(lastMood!==mood)outgoing=previousCue
+    elapsed=lastMood===mood ? elapsed+dt : 0
+    lastMood=mood
     const blend=1-Math.exp(-min(dt,.12)*12)
     pace=mix(pace,clamp(speed/1.54),blend)
     run=mix(run,clamp((speed-2.31)/1.8),blend)
@@ -611,22 +690,40 @@ export function makeActor(girl=false) {
     const cadence=min(13.2,PI*stanceTime*max(1.54,velocity)/distance)
     stride=(stride+dt*cadence*(pace>.15?1:pace/.15))%TAU
     for(const k in m) m[k]=mix(m[k],mood===k?strength*(1-.78*pace):0,blend)
+    const cue=accents(elapsed,girl,m)
+    // Start each flourish at the preceding pose on mood changes. Preserve its
+    // anticipation beat even if the previous emote was interrupted mid-sweep.
+    if(outgoing && elapsed<.14) {
+      const cross=smooth(elapsed,0,.14)
+      for(const k of ['present','feint','snap','echo','scheme','chuckle']) {
+        cue[k]=mix(outgoing[k],cue[k],cross)
+      }
+    }
+    previousCue=cue
+    const {boast,feint,present,snap,echo,delight,chuckle,scheme}=cue
     const clock=t+(girl?1.4:0), breath=sin(clock*2.35), laugh=m.laugh*sin(t*17)
     const sway=sin(clock*1.67)*(1-pace)
     const shift=(girl?-.013:.014)*(1-pace)+.013*sway+.015*pace*sin(stride)-.024*m.pose+.016*m.smug
+      +boast*(.032*feint+.062*present+.011*echo)-.021*delight*scheme
     const dip=(.019+.027*run)*pace*cos(stride*2)
     const y=hip+.003*breath-.022*pace-dip+.007*laugh-.036*m.bow-.022*m.shock
+      -boast*(.032*abs(feint)+.013*present-.01*snap)+.005*delight*chuckle
     const lean=.009*breath+.018*pace+.125*run+.51*m.bow+.095*m.shy+.071*m.sad
        -.063*m.pose-.084*m.shock-.065*m.smug+.027*laugh
+      +boast*(.049*abs(feint)-.043*snap-.023*echo)+delight*(.045*scheme-.02*chuckle)
     const swagger=-.068*pace*cos(stride)+.018*sway+.18*turn+.34*m.pose+.18*m.smug-.11*m.collar
+      +boast*(.175*feint+.066*snap-.094*echo)-.085*delight*scheme
     const tilt=(girl?-.019:.018)*(1-pace)-.02*sway+.025*pace*sin(stride)+.069*m.pose-.051*m.collar+.029*m.love
+      +boast*(.096*feint+.072*present+.029*echo)-.044*delight*scheme
     torso.position.set(shift,y,0)
     torso.rotation.set(lean,swagger,tilt,'YXZ')
     neck.rotation.set(
       -.59*lean+.075*m.shy+.119*m.sad+.08*m.collar+.036*m.glasses-.134*m.smug-.064*m.laugh
-        +.018*breath+.031*speech*sin(t*8.1)+.031*pace*sin(2*stride),
-      turn-.8*swagger+.054*sway+.096*m.collar-.045*m.pose,
-      -.76*tilt+.13*m.shy+.154*m.smug-.091*m.grin+.106*m.love+.029*sin(clock*2.1),'YXZ')
+        +.018*breath+.031*speech*sin(t*8.1)+.031*pace*sin(2*stride)
+        +boast*(.08*abs(feint)-.112*snap-.081*echo)+delight*(.044*scheme+.037*chuckle),
+      turn-.8*swagger+.054*sway+.096*m.collar-.045*m.pose+boast*(.079*feint-.079*echo),
+      -.76*tilt+.13*m.shy+.154*m.smug-.091*m.grin+.106*m.love+.029*sin(clock*2.1)
+        +boast*(.076*feint+.058*snap-.05*echo)+.138*m.pose*present-.051*delight*scheme,'YXZ')
     if(girl) {
       cape.rotation.set(.011+.028*breath+.12*pace+.17*run-.74*lean,
         .034*sin(t*1.52)-.04*pace*cos(stride),.018*sin(t*1.81)-.72*tilt)
@@ -634,7 +731,8 @@ export function makeActor(girl=false) {
         -.81*swagger+.086*pace*cos(stride-.58),-.75*tilt+.018*sin(clock*2))
     } else {
       tie.rotation.set(-.033-.021*breath-.067*pace*(1+sin(2*stride))-.16*run-.63*max(0,lean),
-        .052*sin(t*2.7),.058*sin(t*2.45)+.172*pace*cos(stride-.32)-.61*tilt)
+        .052*sin(t*2.7),.058*sin(t*2.45)+.172*pace*cos(stride-.32)-.61*tilt
+          +boast*(-.14*feint+.142*snap-.073*echo))
     }
     for(const leg of legs)step(leg,stride,pace,run,girl,shift,y,m.pose+m.shock,stanceTime,distance)
     if(girl) {
@@ -647,8 +745,8 @@ export function makeActor(girl=false) {
     // chest space after leaning, so the wrists stay together through the sway.
     const contact=handTarget && handWeight>0 ?
       rig.worldToLocal(handTarget.clone().add(V(girl?.062:-.062,.048,girl?.019:-.019))) : null
-    for(const arm of arms)gesture(arm,girl,neck,eye,t,stride,pace,run,m,speech,contact,clamp(handWeight))
-    head.update(t,mood,talk,strength,{stride,pace,run})
+    for(const arm of arms)gesture(arm,girl,neck,eye,t,stride,pace,run,m,speech,contact,clamp(handWeight),cue)
+    head.update(t,mood,talk,strength,{stride,pace,run,elapsed})
   }
   update(0,0)
   return {root,head,update}

@@ -76,7 +76,7 @@ function group(cls,...nodes){
 function instructions(){
   modal('庭院漫游指南',[
    '<article><h3>'+icon('pin')+'找到天王</h3>跟着爱心走近天王，等她停下再互动。点爱心或上方地名可转向她。每次聊完，她都会换个地方等你。</article>',
-   '<article><h3>'+icon('play')+'电脑与手机</h3>电脑用 <b>WASD</b> 或方向键移动，按住 <b>Shift</b> 跑步。拖动转向，滚轮调远近，<b>E</b> 互动，<b>F</b> 找人，<b>Q</b> 摆姿势。<br>手机用左下摇杆，推到底奔跑。右侧滑动转向，点「互动」对话。</article>',
+   '<article><h3>'+icon('play')+'电脑与手机</h3>电脑用 <b>WASD</b> 或方向键移动，按住 <b>Shift</b> 跑步。拖动转向，滚轮调远近，<b>E</b> 互动，<b>F</b> 找人，<b>Q</b> 摆姿势。<br>手机用左下摇杆，推到底奔跑。右侧滑动转向，点「互动」对话。轻点刀疤男可以耍宝。</article>',
    '<article><h3>'+icon('undo')+'一次心动撤回</h3>每局能重选一次。最后一句说出口后，点「查看结局」之前还能反悔。好感度和精神污染共同决定四种结局。</article>',
    group('actions',button('知道了',dismiss,'main'))
   ])
@@ -85,6 +85,7 @@ function profiles(){
   modal('角色档案',[
     '<article><h3>'+icon('heart')+'刀疤男 · 23 岁</h3>王国见习邮差，负责把信送到，顺便把自己也送到。每次碰壁先整理领巾，声称是墙主动靠近的。<small>口头禅　「我没迷路。我在等你来指路。」</small></article>',
     '<article><h3>'+icon('crown')+'哥布林天王5.0 · 25 岁</h3>掌管樱花庭院的女王。拒绝过四次王室相亲，刚更新了第五版择偶标准。表情管理满分，耳朵保密性为零。<small>未公开条款　「来信的人最好亲自送。」</small></article>',
+    '<small>回到主菜单，点一点两位主角，看看谁先绷不住。</small>',
     group('actions',button('收起档案',dismiss))
   ])
 }

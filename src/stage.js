@@ -69,7 +69,24 @@ export function createStage({root,marker,stick,stickPad,quality}){
   const keys=new Set()
   let drag=null,joystick=null,jx=0,jz=0,yaw=0,elev=.25,dist=3.6,mode='',phase=0,act=0,t=0,menuTime=0
   let goal=V(),bump=0,across=0,run=null,paused=false,lookGoal=null,emote=0,turn=0
-  let prev=performance.now()
+  let prev=performance.now(),encore=null
+  // Use the projected bone, so each hit area follows its actor at any aspect ratio.
+  function hitActor(x,y){
+    for(const actor of [hero,king]){
+      const eye=actor.head.root.getWorldPosition(V())
+      const toe=eye.clone()
+      toe.y=.63
+      eye.project(camera)
+      toe.project(camera)
+      if(eye.z>1||eye.z<0)continue
+      const h=max(55,(eye.y-toe.y)*.5*H)
+      const dx=(x-(.5+eye.x*.5)*W)/h,dy=(y-(.5-eye.y*.5)*H)/h
+      if(abs(dx)<.36&&dy>-.39&&dy<.98)return actor
+    }
+  }
+  function strike(){
+    if(active())emote=2.25
+  }
   const active=()=>!paused&&mode==='walk'
   function straighten(){
     if(active())lookGoal=aim(p,q)
@@ -91,16 +108,22 @@ export function createStage({root,marker,stick,stickPad,quality}){
       e.preventDefault()
     }
     if(k==='f'&&!e.repeat)straighten()
-    if(k==='q'&&!e.repeat)emote=1.55
+    if(k==='q'&&!e.repeat)strike()
   })
   addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
   canvas.addEventListener('pointerdown',e=>{
+    if(!paused&&mode==='menu'){
+      const actor=hitActor(e.clientX,e.clientY)
+      if(actor)encore={time:0,first:actor}
+      return
+    }
     if(!active()||drag)return
     canvas.setPointerCapture(e.pointerId)
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY};lookGoal=null
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};lookGoal=null
   })
   canvas.addEventListener('pointermove',e=>{
     if(!active()||drag?.id!==e.pointerId)return
+    drag.travel+=hypot(e.clientX-drag.x,e.clientY-drag.y)
     yaw=wrap(yaw+(e.clientX-drag.x)*.0055)
     elev=clamp(elev+(e.clientY-drag.y)*.004,-.12,.91)
     drag.x=e.clientX;drag.y=e.clientY
@@ -121,10 +144,14 @@ export function createStage({root,marker,stick,stickPad,quality}){
   stick.addEventListener('pointermove',e=>{if(e.pointerId===joystick)moveStick(e)})
   for(const type of ['pointerup','pointercancel','lostpointercapture']){
     stick.addEventListener(type,e=>{if(e.pointerId===joystick)resetStick()})
-    canvas.addEventListener(type,e=>{if(e.pointerId===drag?.id)drag=null})
+    canvas.addEventListener(type,e=>{
+      if(e.pointerId!==drag?.id)return
+      if(type==='pointerup'&&drag.travel<9&&active()&&hitActor(e.clientX,e.clientY)===hero)strike()
+      drag=null
+    })
   }
   function change(state,restore){
-    run=state;mode=run?.stage||'menu';phase=0;emote=0;lookGoal=null
+    run=state;mode=run?.stage||'menu';phase=0;emote=0;lookGoal=null;encore=null
     release()
     const idx=run?run.answers.length-Number(mode==='reply'||mode==='end'):0
     act=idx
@@ -203,10 +230,11 @@ export function createStage({root,marker,stick,stickPad,quality}){
       collide(p.x+dx*speed*dt,p.z+dz*speed*dt)
       emote=0
     }else if(emote>0)personTurn(boy,-yaw,dt)
-    hero.update(t,dt,{speed,mood:emote>0?'pose':bump>0?'collar':'idle'})
-    king.update(t,dt,{speed:walkSpeed,mood:walkSpeed?'idle':phase%6<1.1?'wave':'idle'})
+    hero.update(t,dt,{speed,mood:emote>1.96?'collar':emote>0?'pose':bump>0?'collar':'idle'})
+    king.update(t,dt,{speed:walkSpeed,mood:walkSpeed?'idle':emote>0&&emote<1.84?'grin':phase%6<1.1?'wave':'idle'})
     const d=dist*cos(elev)
-    const offset=portrait?1.08:1.32
+    const posing=clamp(min(emote,2.25-emote)*3,0,1)
+    const offset=portrait?1.08-.55*posing:1.32-.36*posing
     const eye=V(p.x-d*sin(yaw)+offset*cos(yaw),1.28+dist*sin(elev),p.z+d*cos(yaw)+offset*sin(yaw))
     // Contract against obstacles behind the player rather than going through a trunk or fountain.
     const center=V(p.x,1.34,p.z)
@@ -233,7 +261,22 @@ export function createStage({root,marker,stick,stickPad,quality}){
     const shot=menu||end
     menuTime+=dt
     let moods
-    if(menu)moods=[menuTime%9<4?'smug':menuTime%9<6?'pose':'collar',menuTime%8<4.8?'grin':menuTime%8<6.2?'glasses':'shy']
+    let close=0
+    if(menu){
+      const cycle=menuTime%10
+      moods=[cycle<3.6?'smug':cycle<5.9?'pose':cycle<7.25?'collar':cycle<8.65?'idle':'smug',
+        cycle<3.55?'grin':cycle<5.2?'glasses':cycle<6.9?'shy':cycle<8.23?'cold':'grin']
+      if(encore){
+        const sec=encore.time+=dt
+        const leads=encore.first===hero
+        close=1.0-exp(-sec*6)
+        close*=clamp((3.55-sec)*2,0,1)
+        moods=leads?
+          [sec<.24?'idle':sec<1.95?'pose':'smug',sec<.68?'glasses':'grin']:
+          [sec<.58?'smug':sec<1.85?'shock':'collar',sec<.32?'cold':'grin']
+        if(sec>=3.55){encore=null;menuTime=0}
+      }
+    }
     else if(end)moods=endings[across].mood
     else if(ask)moods=[['smug','pose','collar','shock','shy'][act],['glasses','smug','shy','cold','love'][act]]
     else moods=scenes[act].opts[run.answers[act]].slice(4,6)
@@ -249,7 +292,7 @@ export function createStage({root,marker,stick,stickPad,quality}){
       :end?(portrait?max(3,1.96/aspect):max(1.84,(compact?3.52:3.3)/aspect))
       :portrait?max(3.06,2/aspect):max(1.97,2.68/aspect)
     const aimY=menu?(portrait?.46:.43):end?(portrait?.3:.387):portrait?.31:compact?.319:.335
-    const height=viewHeight*(1+exp(-phase*4)*.045)
+    const height=viewHeight*(1+exp(-phase*4)*.045)*(1+close*(portrait?.078:.061))
     const fov=menu?43:portrait?54:42
     const range=height/(2*Math.tan(fov*PI/360))
     const eyeY=1.685
@@ -281,6 +324,6 @@ export function createStage({root,marker,stick,stickPad,quality}){
     pause(value){paused=value;release()},
     quality(value){quality=value;resize()},
     release,
-    pose(){if(active())emote=1.6}
+    pose:strike
   }
 }
