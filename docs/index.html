@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#ffecd6">
+  <title>心动撤回键 · 刀疤男与哥布林天王5.0</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23ef4269' d='M32 58Q-9 26 7 10Q20 0 32 14Q46 0 57 10Q73 26 32 58'/%3E%3C/svg%3E">
+  <script type="module" crossorigin src="./assets/index-Dh50VYvj.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Br9vlr_w.css">
+</head>
+<body>
+ <main id="game"></main>
+ <div id="hud">
+  <section id="menu" hidden>
+   <div class="mark">
+    <h1><img src="./assets/title-rDufvN8d.svg" alt="心动撤回键" draggable="false"></h1>
+    <div class="sub"><i data-i="star"></i>刀疤男 <i data-i="heart"></i> 哥布林天王5.0<i data-i="star"></i></div>
+   </div>
+   <div class="menu-buttons">
+    <button id="resume" class="main" hidden><i data-i="play"></i>继续恋爱</button>
+    <button id="start" class="main"><i data-i="heart"></i>开始游戏</button>
+    <button id="profiles"><i data-i="book"></i>角色档案</button>
+    <button id="gallery"><i data-i="crown"></i>结局图鉴<b id="count">0/4</b></button>
+    <button id="settings"><i data-i="gear"></i>游戏设置</button>
+   </div>
+  </section>
+  <nav id="tools" hidden>
+    <button id="sound" class="round" title="音乐" aria-label="音乐" data-i="sound"></button>
+    <button id="help" class="round" title="玩法说明" aria-label="玩法说明" data-i="help"></button>
+    <button id="full" class="round" title="全屏" aria-label="全屏" data-i="full"></button>
+    <button id="pause" class="round" title="暂停菜单" aria-label="暂停菜单" data-i="menu" hidden></button>
+  </nav>
+  <section id="stats" hidden>
+   <div class="meters">
+    <div><i data-i="heart"></i><span>好感度</span><div class="bar"><b id="aff"></b></div><strong id="affText">0</strong></div>
+    <div><i data-i="ghost"></i><span>精神污染</span><div class="bar"><b id="chaos"></b></div><strong id="chaosText">0</strong></div>
+   </div>
+   <button id="back" hidden><i data-i="undo"></i>心动撤回 <span>×1</span></button>
+  </section>
+  <section id="walk" hidden>
+   <button id="quest" title="正对天王"><i data-i="pin"></i><span id="task"></span><b id="rounds"></b></button>
+   <button id="pin" aria-label="看向哥布林天王" title="看向哥布林天王"><i data-i="heart"></i><span></span></button>
+   <div id="guide"><b>WASD</b> 移动　<b>Shift</b> 奔跑　拖动转向　<b>E</b> 互动</div>
+   <div id="joystick" aria-label="移动摇杆"><b></b></div>
+   <button id="interact"><kbd>E</kbd><i data-i="chat"></i>互动</button>
+  </section>
+  <section id="dialog" hidden>
+   <div class="bubble">
+     <b id="who"></b>
+     <div id="chapter"></div>
+     <div id="line" aria-live="polite"></div>
+     <div class="changes" id="changes"></div>
+   </div>
+   <div id="choices"></div>
+  </section>
+  <section id="ending" hidden>
+   <div id="endType"></div><h2 id="endName"></h2>
+   <div id="endStats"></div>
+   <p id="story"></p>
+   <div class="actions"><button class="main" id="again"><i data-i="undo"></i>再来一局</button><button id="home"><i data-i="home"></i>主菜单</button></div>
+  </section>
+  <div id="toast" role="status"></div>
+ </div>
+ <dialog id="panel"><header><h2></h2><button class="round" id="close" aria-label="关闭" data-i="x"></button></header><div id="content"></div></dialog>
+ <div id="loading"><i data-i="heart"></i><b>樱花庭院开门中…</b></div>
+</body>
+</html>
